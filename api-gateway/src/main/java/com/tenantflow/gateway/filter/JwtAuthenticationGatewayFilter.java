@@ -23,6 +23,7 @@ public class JwtAuthenticationGatewayFilter implements GlobalFilter, Ordered {
 
     private static final String USER_ID_HEADER = "X-User-Id";
     private static final String USER_EMAIL_HEADER = "X-User-Email";
+    private static final String TENANT_ID_HEADER = "X-Tenant-ID";
     private static final String UNAUTHORIZED_BODY =
             "{\"status\":401,\"message\":\"Missing or invalid authentication token\",\"data\":null}";
 
@@ -37,7 +38,7 @@ public class JwtAuthenticationGatewayFilter implements GlobalFilter, Ordered {
         ServerHttpRequest request = exchange.getRequest();
 
         if (jwtValidator.isPublicPath(request.getPath().value())) {
-            return chain.filter(withIdentityHeaders(exchange, null, null));
+            return chain.filter(withIdentityHeaders(exchange, null, null, null));
         }
 
         String token = jwtValidator.extractBearerToken(request.getHeaders().getFirst(HttpHeaders.AUTHORIZATION));
@@ -52,23 +53,34 @@ public class JwtAuthenticationGatewayFilter implements GlobalFilter, Ordered {
             return unauthorized(exchange);
         }
 
+        // Extract tenant ID: prefer from JWT claims, fallback to client header (if provided and JWT valid)
+        String tenantId = (String) claims.get("tenantId");
+        if (tenantId == null) {
+            tenantId = request.getHeaders().getFirst(TENANT_ID_HEADER);
+        }
+
         return chain.filter(withIdentityHeaders(
-                exchange, jwtValidator.getUserId(claims), jwtValidator.getEmail(claims)));
+                exchange, jwtValidator.getUserId(claims), jwtValidator.getEmail(claims), tenantId));
     }
 
     /**
      * Client-supplied identity headers are always dropped first, otherwise a caller could spoof them.
+     * X-Tenant-ID can come from JWT claims or client request (if JWT is valid).
      */
-    private ServerWebExchange withIdentityHeaders(ServerWebExchange exchange, String userId, String email) {
+    private ServerWebExchange withIdentityHeaders(ServerWebExchange exchange, String userId, String email, String tenantId) {
         ServerHttpRequest mutated = exchange.getRequest().mutate()
                 .headers(headers -> {
                     headers.remove(USER_ID_HEADER);
                     headers.remove(USER_EMAIL_HEADER);
+                    headers.remove(TENANT_ID_HEADER);
                     if (userId != null) {
                         headers.add(USER_ID_HEADER, userId);
                     }
                     if (email != null) {
                         headers.add(USER_EMAIL_HEADER, email);
+                    }
+                    if (tenantId != null) {
+                        headers.add(TENANT_ID_HEADER, tenantId);
                     }
                 })
                 .build();

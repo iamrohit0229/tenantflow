@@ -33,6 +33,9 @@ public class Tenant {
     @Column(nullable = false, updatable = false)
     private LocalDateTime createdAt;
 
+    @Column(nullable = false, unique = true)
+    private String schemaName;
+
     @PrePersist
     protected void onCreate() {
         this.createdAt = LocalDateTime.now();
