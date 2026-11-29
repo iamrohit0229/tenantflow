@@ -16,5 +16,6 @@ public class TenantResponse {
 
     private UUID id;
     private String name;
+    private String schemaName;
     private LocalDateTime createdAt;
 }

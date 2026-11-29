@@ -6,3 +6,6 @@ jwt:
   public-paths:
     - /api/auth/register
     - /api/auth/login
+    - /api/auth/refresh
+    - /api/auth/logout
+
