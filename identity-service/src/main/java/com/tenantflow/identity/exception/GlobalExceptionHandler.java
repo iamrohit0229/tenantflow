@@ -37,17 +37,6 @@ public class GlobalExceptionHandler {
         return ResponseEntity.status(HttpStatus.CONFLICT).body(response);
     }
 
-    @ExceptionHandler(InvalidCredentialsException.class)
-    public ResponseEntity<ApiResponse<Object>> handleInvalidCredentials(
-            InvalidCredentialsException ex) {
-        ApiResponse<Object> response = new ApiResponse<>(
-                HttpStatus.UNAUTHORIZED.value(),
-                ex.getMessage(),
-                null
-        );
-        return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(response);
-    }
-
     @ExceptionHandler(Exception.class)
     public ResponseEntity<ApiResponse<Object>> handleGenericException(Exception ex) {
         ApiResponse<Object> response = new ApiResponse<>(
@@ -56,16 +45,5 @@ public class GlobalExceptionHandler {
                 null
         );
         return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(response);
-    }
-
-    @ExceptionHandler(InvalidRefreshTokenException.class)
-    public ResponseEntity<ApiResponse<Object>> handleInvalidRefreshToken(
-            InvalidRefreshTokenException ex) {
-        ApiResponse<Object> response = new ApiResponse<>(
-                HttpStatus.UNAUTHORIZED.value(),
-                ex.getMessage(),
-                null
-        );
-        return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(response);
     }
 }
