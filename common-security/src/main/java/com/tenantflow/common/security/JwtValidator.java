@@ -56,4 +56,8 @@ public class JwtValidator {
     public String getUserId(Claims claims) {
         return claims.get("userId", String.class);
     }
+
+    public String getRole(Claims claims) {
+        return claims.get("role", String.class);
+    }
 }

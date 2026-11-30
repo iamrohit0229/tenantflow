@@ -1,5 +1,6 @@
 package com.tenantflow.identity.dto;
 
+import com.tenantflow.identity.entity.Role;
 import lombok.AllArgsConstructor;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -16,5 +17,6 @@ public class UserResponse {
 
     private UUID id;
     private String email;
+    private Role role;
     private LocalDateTime createdAt;
 }

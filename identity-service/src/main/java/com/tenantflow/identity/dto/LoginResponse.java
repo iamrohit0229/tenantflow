@@ -16,4 +16,5 @@ public class LoginResponse {
     private String tokenType;
     private long expiresIn;
     private String email;
+    private String role;
 }
