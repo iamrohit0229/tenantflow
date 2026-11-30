@@ -9,3 +9,8 @@ jwt:
     - /api/auth/refresh
     - /api/auth/logout
 
+# Separate key for service-to-service tokens; must differ from jwt.secret. Override via INTERNAL_AUTH_SECRET.
+internal-auth:
+  secret: ${INTERNAL_AUTH_SECRET:dGVuYW50Zmxvdy1sb2NhbC1kZXYtaW50ZXJuYWwtc2VydmljZS1zZWNyZXQtY2hhbmdlLW1l}
+  token-ttl-ms: ${INTERNAL_AUTH_TOKEN_TTL_MS:60000}
+
