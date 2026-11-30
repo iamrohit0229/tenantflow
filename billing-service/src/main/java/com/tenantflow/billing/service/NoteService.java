@@ -3,6 +3,7 @@ package com.tenantflow.billing.service;
 import com.tenantflow.billing.dto.CreateNoteRequest;
 import com.tenantflow.billing.dto.NoteResponse;
 import com.tenantflow.billing.entity.Note;
+import com.tenantflow.billing.exception.NoteNotFoundException;
 import com.tenantflow.billing.repository.NoteRepository;
 import org.springframework.stereotype.Service;
 
@@ -51,7 +52,7 @@ public class NoteService {
      */
     public NoteResponse getNoteById(UUID id) {
         Note note = noteRepository.findById(id)
-                .orElseThrow(() -> new RuntimeException("Note not found: " + id));
+                .orElseThrow(() -> new NoteNotFoundException("Note not found: " + id));
         return new NoteResponse(note.getId(), note.getText(), note.getCreatedAt());
     }
 }

@@ -1,15 +1,21 @@
 package com.tenantflow.billing.exception;
 
+import org.springframework.http.HttpStatus;
+
 /**
- * Thrown when tenant cannot be resolved from X-Tenant-ID header
- * or when tenant lookup fails.
+ * Raised inside TenantContextFilter, which runs before DispatcherServlet, so @RestControllerAdvice
+ * never sees it; the filter renders the status itself.
  */
 public class TenantResolutionException extends RuntimeException {
-    public TenantResolutionException(String message) {
+
+    private final HttpStatus status;
+
+    public TenantResolutionException(HttpStatus status, String message) {
         super(message);
+        this.status = status;
     }
 
-    public TenantResolutionException(String message, Throwable cause) {
-        super(message, cause);
+    public HttpStatus getStatus() {
+        return status;
     }
 }

@@ -1,11 +1,13 @@
 package com.tenantflow.billing.config;
 
+import com.tenantflow.billing.context.TenantSchemaNames;
 import org.hibernate.engine.jdbc.connections.spi.MultiTenantConnectionProvider;
 import org.springframework.stereotype.Component;
 
 import javax.sql.DataSource;
 import java.sql.Connection;
 import java.sql.SQLException;
+import java.sql.Statement;
 
 /**
  * Provides database connections with schema routing for multi-tenancy.
@@ -35,38 +37,29 @@ public class SchemaMultiTenantConnectionProvider implements MultiTenantConnectio
 
     @Override
     public void releaseAnyConnection(Connection connection) throws SQLException {
-        // Reset to public schema before returning to pool (security)
-        try {
-            connection.createStatement().execute("SET search_path TO public");
-        } catch (SQLException e) {
-            // Log but don't fail — connection is being returned anyway
-            System.err.println("Failed to reset search_path: " + e.getMessage());
-        }
         connection.close();
     }
 
     @Override
     public Connection getConnection(String tenantIdentifier) throws SQLException {
         final Connection connection = getAnyConnection();
-        try {
-            // Switch to tenant's schema
-            connection.createStatement().execute("SET search_path TO " + tenantIdentifier);
-        } catch (SQLException e) {
-            releaseAnyConnection(connection);
-            throw new SQLException("Failed to set schema: " + tenantIdentifier, e);
+        try (Statement statement = connection.createStatement()) {
+            statement.execute("SET search_path TO " + TenantSchemaNames.quote(tenantIdentifier));
+        } catch (SQLException | RuntimeException ex) {
+            connection.close();
+            throw ex;
         }
         return connection;
     }
 
+    // Reset before returning to the pool, otherwise the next borrower inherits this tenant's schema.
     @Override
     public void releaseConnection(String tenantIdentifier, Connection connection) throws SQLException {
-        // Reset to public before returning to pool
-        try {
-            connection.createStatement().execute("SET search_path TO public");
-        } catch (SQLException e) {
-            System.err.println("Failed to reset search_path: " + e.getMessage());
+        try (Statement statement = connection.createStatement()) {
+            statement.execute("SET search_path TO public");
+        } finally {
+            connection.close();
         }
-        connection.close();
     }
 
     @Override
