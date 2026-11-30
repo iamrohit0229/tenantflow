@@ -17,3 +17,9 @@ eureka:
 
 refresh-token:
   expiration-ms: ${REFRESH_TOKEN_EXPIRATION_MS:604800000}
+
+# Optional: seeds/promotes the first ADMIN at startup. Leave unset to skip.
+rbac:
+  bootstrap-admin:
+    email: ${BOOTSTRAP_ADMIN_EMAIL:}
+    password: ${BOOTSTRAP_ADMIN_PASSWORD:}

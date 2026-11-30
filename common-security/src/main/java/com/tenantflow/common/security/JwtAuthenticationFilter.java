@@ -7,6 +7,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.http.HttpHeaders;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.filter.OncePerRequestFilter;
 
@@ -14,6 +15,8 @@ import java.io.IOException;
 import java.util.List;
 
 public class JwtAuthenticationFilter extends OncePerRequestFilter {
+
+    private static final String ROLE_PREFIX = "ROLE_";
 
     private final JwtValidator jwtValidator;
 
@@ -35,10 +38,13 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         if (token != null) {
             try {
                 Claims claims = jwtValidator.parse(token);
-                // No authorities yet — roles arrive with the RBAC task.
+                String role = jwtValidator.getRole(claims);
+                List<SimpleGrantedAuthority> authorities = role == null
+                        ? List.of()
+                        : List.of(new SimpleGrantedAuthority(ROLE_PREFIX + role));
                 UsernamePasswordAuthenticationToken authentication =
                         new UsernamePasswordAuthenticationToken(
-                                jwtValidator.getEmail(claims), null, List.of());
+                                jwtValidator.getEmail(claims), null, authorities);
                 authentication.setDetails(jwtValidator.getUserId(claims));
                 SecurityContextHolder.getContext().setAuthentication(authentication);
             } catch (JwtValidationException ex) {

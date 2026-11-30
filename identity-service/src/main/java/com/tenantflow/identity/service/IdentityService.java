@@ -5,15 +5,20 @@ import com.tenantflow.identity.dto.LoginResponse;
 import com.tenantflow.identity.dto.RefreshTokenRequest;
 import com.tenantflow.identity.dto.RegisterRequest;
 import com.tenantflow.identity.dto.UserResponse;
+import com.tenantflow.identity.entity.Role;
 import com.tenantflow.identity.entity.User;
 import com.tenantflow.identity.exception.EmailAlreadyExistsException;
 import com.tenantflow.identity.exception.InvalidCredentialsException;
+import com.tenantflow.identity.exception.UserNotFoundException;
 import com.tenantflow.identity.repository.UserRepository;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.AuthenticationException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.util.UUID;
 
 @Service
 public class IdentityService {
@@ -44,10 +49,24 @@ public class IdentityService {
         User user = new User();
         user.setEmail(request.getEmail());
         user.setPassword(passwordEncoder.encode(request.getPassword()));
+        // Never trust the client with role selection; promotion is an ADMIN-only action.
+        user.setRole(Role.USER);
 
         User saved = userRepository.save(user);
 
-        return new UserResponse(saved.getId(), saved.getEmail(), saved.getCreatedAt());
+        return toUserResponse(saved);
+    }
+
+    @Transactional
+    public UserResponse updateRole(UUID userId, Role role) {
+        User user = userRepository.findById(userId)
+                .orElseThrow(() -> new UserNotFoundException(userId));
+        user.setRole(role);
+        return toUserResponse(userRepository.save(user));
+    }
+
+    private UserResponse toUserResponse(User user) {
+        return new UserResponse(user.getId(), user.getEmail(), user.getRole(), user.getCreatedAt());
     }
 
     public LoginResponse login(LoginRequest request) {
@@ -66,7 +85,8 @@ public class IdentityService {
                 refreshTokenService.issue(user),
                 "Bearer",
                 jwtService.getExpirationSeconds(),
-                user.getEmail()
+                user.getEmail(),
+                user.getRole().name()
         );
     }
 
@@ -78,7 +98,8 @@ public class IdentityService {
                 rotated.rawToken(),
                 "Bearer",
                 jwtService.getExpirationSeconds(),
-                rotated.user().getEmail()
+                rotated.user().getEmail(),
+                rotated.user().getRole().name()
         );
     }
 
