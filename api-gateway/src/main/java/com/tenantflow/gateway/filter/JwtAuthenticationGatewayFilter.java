@@ -2,6 +2,7 @@ package com.tenantflow.gateway.filter;
 
 import com.tenantflow.common.security.JwtValidationException;
 import com.tenantflow.common.security.JwtValidator;
+import com.tenantflow.common.security.ServiceTokenService;
 import io.jsonwebtoken.Claims;
 import org.springframework.cloud.gateway.filter.GatewayFilterChain;
 import org.springframework.cloud.gateway.filter.GlobalFilter;
@@ -73,6 +74,8 @@ public class JwtAuthenticationGatewayFilter implements GlobalFilter, Ordered {
                     headers.remove(USER_ID_HEADER);
                     headers.remove(USER_EMAIL_HEADER);
                     headers.remove(TENANT_ID_HEADER);
+                    // Service tokens are only ever minted inside the cluster.
+                    headers.remove(ServiceTokenService.HEADER);
                     if (userId != null) {
                         headers.add(USER_ID_HEADER, userId);
                     }

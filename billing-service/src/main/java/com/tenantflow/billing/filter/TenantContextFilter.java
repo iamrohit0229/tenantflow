@@ -7,6 +7,7 @@ import com.tenantflow.billing.dto.ApiResponse;
 import com.tenantflow.billing.dto.TenantResponse;
 import com.tenantflow.billing.exception.TenantResolutionException;
 import com.tenantflow.billing.service.TenantSchemaInitializer;
+import com.tenantflow.common.security.ServiceTokenService;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -38,7 +39,8 @@ public class TenantContextFilter extends OncePerRequestFilter {
 
     private static final Logger log = LoggerFactory.getLogger(TenantContextFilter.class);
     private static final String TENANT_ID_HEADER = "X-Tenant-ID";
-    private static final String TENANT_LOOKUP_URL = "http://tenant-service/api/tenants/{id}";
+    private static final String TENANT_SERVICE = "tenant-service";
+    private static final String TENANT_LOOKUP_URL = "http://" + TENANT_SERVICE + "/api/tenants/{id}";
     private static final ParameterizedTypeReference<ApiResponse<TenantResponse>> TENANT_RESPONSE_TYPE =
             new ParameterizedTypeReference<>() {
             };
@@ -46,13 +48,16 @@ public class TenantContextFilter extends OncePerRequestFilter {
     private final RestTemplate restTemplate;
     private final TenantSchemaInitializer schemaInitializer;
     private final ObjectMapper objectMapper;
+    private final ServiceTokenService serviceTokenService;
 
     public TenantContextFilter(RestTemplate restTemplate,
                                TenantSchemaInitializer schemaInitializer,
-                               ObjectMapper objectMapper) {
+                               ObjectMapper objectMapper,
+                               ServiceTokenService serviceTokenService) {
         this.restTemplate = restTemplate;
         this.schemaInitializer = schemaInitializer;
         this.objectMapper = objectMapper;
+        this.serviceTokenService = serviceTokenService;
     }
 
     @Override
@@ -101,9 +106,9 @@ public class TenantContextFilter extends OncePerRequestFilter {
             throw new TenantResolutionException(HttpStatus.BAD_REQUEST, "X-Tenant-ID must be a valid UUID");
         }
 
-        // tenant-service is JWT-protected; forward the caller's token until inter-service auth exists (Task 2.7).
+        // Authenticate as billing-service itself; the end user's token is never forwarded downstream.
         HttpHeaders headers = new HttpHeaders();
-        headers.set(HttpHeaders.AUTHORIZATION, request.getHeader(HttpHeaders.AUTHORIZATION));
+        headers.set(ServiceTokenService.HEADER, serviceTokenService.issue(TENANT_SERVICE));
 
         ApiResponse<TenantResponse> body;
         try {

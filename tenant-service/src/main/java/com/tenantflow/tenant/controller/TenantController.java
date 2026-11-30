@@ -35,9 +35,9 @@ public class TenantController {
         return ResponseEntity.status(HttpStatus.CREATED).body(response);
     }
 
-    // USER access is required: billing-service resolves X-Tenant-ID here with the caller's token.
+    // Internal lookup (billing-service resolves X-Tenant-ID here) plus admin access.
     @GetMapping("/{id}")
-    @PreAuthorize("hasAnyRole('ADMIN', 'USER')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'SERVICE')")
     public ResponseEntity<ApiResponse<TenantResponse>> getTenantById(
             @PathVariable UUID id) {
         TenantResponse tenant = tenantService.getTenantById(id);
