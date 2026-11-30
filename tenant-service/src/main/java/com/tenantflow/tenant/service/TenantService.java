@@ -6,6 +6,7 @@ import com.tenantflow.tenant.entity.Tenant;
 import com.tenantflow.tenant.exception.TenantNotFoundException;
 import com.tenantflow.tenant.repository.TenantRepository;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.util.Locale;
 import java.util.UUID;
@@ -13,17 +14,25 @@ import java.util.UUID;
 @Service
 public class TenantService {
 
-    private final TenantRepository tenantRepository;
+    // Keeps "tenant_" + slug + "_" + 8-char suffix within PostgreSQL's 63-byte identifier limit.
+    private static final int MAX_SLUG_LENGTH = 40;
 
-    public TenantService(TenantRepository tenantRepository) {
+    private final TenantRepository tenantRepository;
+    private final TenantSchemaProvisioner schemaProvisioner;
+
+    public TenantService(TenantRepository tenantRepository, TenantSchemaProvisioner schemaProvisioner) {
         this.tenantRepository = tenantRepository;
+        this.schemaProvisioner = schemaProvisioner;
     }
 
+    // PostgreSQL DDL is transactional: a failed insert or CREATE SCHEMA rolls back both.
+    @Transactional
     public TenantResponse createTenant(CreateTenantRequest request) {
         Tenant tenant = new Tenant();
         tenant.setName(request.getName());
         tenant.setSchemaName(generateSchemaName(request.getName()));
-        Tenant saved = tenantRepository.save(tenant);
+        Tenant saved = tenantRepository.saveAndFlush(tenant);
+        schemaProvisioner.createSchema(saved.getSchemaName());
 
         return new TenantResponse(saved.getId(), saved.getName(), saved.getSchemaName(), saved.getCreatedAt());
     }
@@ -49,6 +58,12 @@ public class TenantService {
                 .toLowerCase(Locale.ROOT)
                 .replaceAll("[^a-z0-9]+", "_")
                 .replaceAll("^_+|_+$", "");
+        if (slug.length() > MAX_SLUG_LENGTH) {
+            slug = slug.substring(0, MAX_SLUG_LENGTH).replaceAll("_+$", "");
+        }
+        if (slug.isEmpty()) {
+            slug = "org";
+        }
 
         String suffix = UUID.randomUUID()
                 .toString()

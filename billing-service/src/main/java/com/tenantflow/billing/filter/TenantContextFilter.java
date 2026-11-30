@@ -1,14 +1,29 @@
 package com.tenantflow.billing.filter;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.tenantflow.billing.context.TenantContext;
+import com.tenantflow.billing.context.TenantSchemaNames;
+import com.tenantflow.billing.dto.ApiResponse;
 import com.tenantflow.billing.dto.TenantResponse;
 import com.tenantflow.billing.exception.TenantResolutionException;
+import com.tenantflow.billing.service.TenantSchemaInitializer;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.stereotype.Component;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.core.ParameterizedTypeReference;
+import org.springframework.http.HttpEntity;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpMethod;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.security.authentication.AnonymousAuthenticationToken;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.web.client.HttpClientErrorException;
+import org.springframework.web.client.RestClientException;
 import org.springframework.web.client.RestTemplate;
 import org.springframework.web.filter.OncePerRequestFilter;
 
@@ -16,95 +31,102 @@ import java.io.IOException;
 import java.util.UUID;
 
 /**
- * Filter to resolve tenant context from X-Tenant-ID header.
- * 
- * Flow:
- * 1. Extract X-Tenant-ID header (tenant UUID)
- * 2. Call tenant-service GET /api/tenants/{id} via Eureka discovery
- * 3. Resolve schemaName from response
- * 4. Store in TenantContext (ThreadLocal)
- * 5. Pass to next filter
- * 6. Clear context in finally block (CRITICAL for thread-pool reuse)
+ * Resolves X-Tenant-ID to the tenant's schema via tenant-service, makes sure billing's tables exist
+ * in it, and exposes it to Hibernate through TenantContext for the rest of the request.
  */
-@Component
 public class TenantContextFilter extends OncePerRequestFilter {
 
-    @Autowired(required = false)
-    private RestTemplate restTemplate;
+    private static final Logger log = LoggerFactory.getLogger(TenantContextFilter.class);
+    private static final String TENANT_ID_HEADER = "X-Tenant-ID";
+    private static final String TENANT_LOOKUP_URL = "http://tenant-service/api/tenants/{id}";
+    private static final ParameterizedTypeReference<ApiResponse<TenantResponse>> TENANT_RESPONSE_TYPE =
+            new ParameterizedTypeReference<>() {
+            };
+
+    private final RestTemplate restTemplate;
+    private final TenantSchemaInitializer schemaInitializer;
+    private final ObjectMapper objectMapper;
+
+    public TenantContextFilter(RestTemplate restTemplate,
+                               TenantSchemaInitializer schemaInitializer,
+                               ObjectMapper objectMapper) {
+        this.restTemplate = restTemplate;
+        this.schemaInitializer = schemaInitializer;
+        this.objectMapper = objectMapper;
+    }
+
+    @Override
+    protected boolean shouldNotFilter(HttpServletRequest request) {
+        return "/api/billing/ping".equals(request.getRequestURI());
+    }
 
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain filterChain)
             throws ServletException, IOException {
-        
-        try {
-            // Extract X-Tenant-ID header
-            String tenantIdHeader = request.getHeader("X-Tenant-ID");
-            
-            if (tenantIdHeader == null || tenantIdHeader.isBlank()) {
-                throw new TenantResolutionException("X-Tenant-ID header is missing");
-            }
-
-            UUID tenantId;
-            try {
-                tenantId = UUID.fromString(tenantIdHeader);
-            } catch (IllegalArgumentException e) {
-                throw new TenantResolutionException("Invalid X-Tenant-ID format: " + tenantIdHeader, e);
-            }
-
-            // Resolve tenant via tenant-service
-            TenantResponse tenantResponse = resolveTenant(tenantId);
-            
-            // Store schema name in context
-            TenantContext.set(tenantResponse.getSchemaName());
-            
-            // Continue filter chain
+        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+        if (authentication == null || authentication instanceof AnonymousAuthenticationToken) {
+            // Let the authorization filter answer 401 instead of resolving tenants for anonymous callers.
             filterChain.doFilter(request, response);
+            return;
+        }
 
+        String schemaName;
+        try {
+            schemaName = resolveSchemaName(request);
+            schemaInitializer.ensureInitialized(schemaName);
+        } catch (TenantResolutionException ex) {
+            writeError(response, ex.getStatus(), ex.getMessage());
+            return;
+        }
+
+        TenantContext.set(schemaName);
+        try {
+            filterChain.doFilter(request, response);
         } finally {
-            // MANDATORY: Clear ThreadLocal to prevent data leak in thread-pool
+            // Servlet threads are pooled; a leftover value would route the next request to this tenant.
             TenantContext.clear();
         }
     }
 
-    /**
-     * Resolve tenant by calling tenant-service via Eureka.
-     * Uses @LoadBalanced RestTemplate for service discovery.
-     */
-    private TenantResponse resolveTenant(UUID tenantId) {
-        if (restTemplate == null) {
-            // Fallback if RestTemplate not wired (shouldn't happen in production)
-            throw new TenantResolutionException("RestTemplate not available for tenant resolution");
+    private String resolveSchemaName(HttpServletRequest request) {
+        String tenantIdHeader = request.getHeader(TENANT_ID_HEADER);
+        if (tenantIdHeader == null || tenantIdHeader.isBlank()) {
+            throw new TenantResolutionException(HttpStatus.BAD_REQUEST, "X-Tenant-ID header is required");
         }
 
+        UUID tenantId;
         try {
-            String url = "http://tenant-service/api/tenants/" + tenantId;
-            var response = restTemplate.getForObject(url, TenantResponseWrapper.class);
-            
-            if (response == null || response.getData() == null) {
-                throw new TenantResolutionException("Tenant not found: " + tenantId);
-            }
-            
-            return response.getData();
-        } catch (Exception e) {
-            throw new TenantResolutionException("Failed to resolve tenant: " + tenantId, e);
+            tenantId = UUID.fromString(tenantIdHeader.trim());
+        } catch (IllegalArgumentException ex) {
+            throw new TenantResolutionException(HttpStatus.BAD_REQUEST, "X-Tenant-ID must be a valid UUID");
         }
+
+        // tenant-service is JWT-protected; forward the caller's token until inter-service auth exists (Task 2.7).
+        HttpHeaders headers = new HttpHeaders();
+        headers.set(HttpHeaders.AUTHORIZATION, request.getHeader(HttpHeaders.AUTHORIZATION));
+
+        ApiResponse<TenantResponse> body;
+        try {
+            body = restTemplate.exchange(TENANT_LOOKUP_URL, HttpMethod.GET, new HttpEntity<>(headers),
+                    TENANT_RESPONSE_TYPE, tenantId).getBody();
+        } catch (HttpClientErrorException.NotFound ex) {
+            throw new TenantResolutionException(HttpStatus.NOT_FOUND, "Tenant not found: " + tenantId);
+        } catch (RestClientException ex) {
+            log.error("Tenant lookup failed for {}", tenantId, ex);
+            throw new TenantResolutionException(HttpStatus.SERVICE_UNAVAILABLE, "Tenant lookup is currently unavailable");
+        }
+
+        String schemaName = body == null || body.getData() == null ? null : body.getData().getSchemaName();
+        if (!TenantSchemaNames.isValid(schemaName) || "public".equals(schemaName)) {
+            log.error("tenant-service returned unusable schema name '{}' for tenant {}", schemaName, tenantId);
+            throw new TenantResolutionException(HttpStatus.INTERNAL_SERVER_ERROR, "Tenant schema could not be resolved");
+        }
+        return schemaName;
     }
 
-    /**
-     * Wrapper to match ApiResponse<TenantResponse> from tenant-service.
-     */
-    public static class TenantResponseWrapper {
-        private int status;
-        private String message;
-        private TenantResponse data;
-
-        public int getStatus() { return status; }
-        public void setStatus(int status) { this.status = status; }
-
-        public String getMessage() { return message; }
-        public void setMessage(String message) { this.message = message; }
-
-        public TenantResponse getData() { return data; }
-        public void setData(TenantResponse data) { this.data = data; }
+    private void writeError(HttpServletResponse response, HttpStatus status, String message) throws IOException {
+        response.setStatus(status.value());
+        response.setContentType(MediaType.APPLICATION_JSON_VALUE);
+        objectMapper.writeValue(response.getOutputStream(), new ApiResponse<>(status.value(), message, null));
     }
 }

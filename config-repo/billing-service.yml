@@ -8,7 +8,8 @@ spring:
     password: postgres
   jpa:
     hibernate:
-      ddl-auto: update
+      # Tables live in per-tenant schemas, created by TenantSchemaInitializer (db/tenant-schema.sql).
+      ddl-auto: none
     show-sql: false
     properties:
       hibernate:

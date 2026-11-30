@@ -1,6 +1,8 @@
 package com.tenantflow.billing.config;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.tenantflow.billing.filter.TenantContextFilter;
+import com.tenantflow.billing.service.TenantSchemaInitializer;
 import com.tenantflow.common.security.JwtAuthenticationFilter;
 import com.tenantflow.common.security.JwtAuthenticationEntryPoint;
 import org.springframework.context.annotation.Bean;
@@ -10,50 +12,35 @@ import org.springframework.security.config.annotation.web.configuration.EnableWe
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
+import org.springframework.web.client.RestTemplate;
 
 /**
- * Security configuration for billing-service.
- * 
- * Filter chain:
- * 1. TenantContextFilter (order: before JWT) — reads X-Tenant-ID, resolves schema
- * 2. JwtAuthenticationFilter (from common-security) — validates JWT
- * 3. Authorization checks at endpoint level
+ * Filter order: JwtAuthenticationFilter -> TenantContextFilter -> authorization.
  */
 @Configuration
 @EnableWebSecurity
 public class BillingSecurityConfig {
 
-    private final TenantContextFilter tenantContextFilter;
-    private final JwtAuthenticationFilter jwtAuthenticationFilter;
-    private final JwtAuthenticationEntryPoint jwtAuthenticationEntryPoint;
-
-    public BillingSecurityConfig(
-            TenantContextFilter tenantContextFilter,
-            JwtAuthenticationFilter jwtAuthenticationFilter,
-            JwtAuthenticationEntryPoint jwtAuthenticationEntryPoint) {
-        this.tenantContextFilter = tenantContextFilter;
-        this.jwtAuthenticationFilter = jwtAuthenticationFilter;
-        this.jwtAuthenticationEntryPoint = jwtAuthenticationEntryPoint;
-    }
-
     @Bean
-    public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
+    public SecurityFilterChain securityFilterChain(HttpSecurity http,
+                                                   JwtAuthenticationFilter jwtAuthenticationFilter,
+                                                   JwtAuthenticationEntryPoint jwtAuthenticationEntryPoint,
+                                                   RestTemplate restTemplate,
+                                                   TenantSchemaInitializer tenantSchemaInitializer,
+                                                   ObjectMapper objectMapper) throws Exception {
+        // Not a bean on purpose: a Filter bean would also be auto-registered on the servlet container.
+        TenantContextFilter tenantContextFilter =
+                new TenantContextFilter(restTemplate, tenantSchemaInitializer, objectMapper);
+
         http
-                .csrf().disable()
-                .exceptionHandling()
-                    .authenticationEntryPoint(jwtAuthenticationEntryPoint)
-                    .and()
-                .sessionManagement()
-                    .sessionCreationPolicy(SessionCreationPolicy.STATELESS)
-                    .and()
-                .authorizeHttpRequests(authz -> authz
-                    .requestMatchers("/api/billing/ping").permitAll()
-                    .anyRequest().authenticated()
-                )
-                // TenantContextFilter runs BEFORE JWT filter
-                .addFilterBefore(tenantContextFilter, UsernamePasswordAuthenticationFilter.class)
-                // JWT filter provided by common-security
-                .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class);
+                .csrf(csrf -> csrf.disable())
+                .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+                .authorizeHttpRequests(auth -> auth
+                        .requestMatchers("/api/billing/ping").permitAll()
+                        .anyRequest().authenticated())
+                .exceptionHandling(handling -> handling.authenticationEntryPoint(jwtAuthenticationEntryPoint))
+                .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class)
+                .addFilterAfter(tenantContextFilter, JwtAuthenticationFilter.class);
 
         return http.build();
     }

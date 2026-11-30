@@ -82,7 +82,7 @@ data:
         password: postgres
       jpa:
         hibernate:
-          ddl-auto: update
+          ddl-auto: none
     eureka:
       client:
         service-url:
