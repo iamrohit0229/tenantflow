@@ -14,3 +14,24 @@ internal-auth:
   secret: ${INTERNAL_AUTH_SECRET:dGVuYW50Zmxvdy1sb2NhbC1kZXYtaW50ZXJuYWwtc2VydmljZS1zZWNyZXQtY2hhbmdlLW1l}
   token-ttl-ms: ${INTERNAL_AUTH_TOKEN_TTL_MS:60000}
 
+# Host/IDE: localhost:9092 | Compose: kafka:29092 | Kubernetes: kafka:9092
+spring:
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    producer:
+      # Value serializer is a JsonSerializer bean (ISO dates, no type headers) set in each producer's KafkaEventConfig.
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      acks: all
+      properties:
+        enable.idempotence: true
+        # Bounds how long a send can wait for broker metadata when Kafka is down.
+        max.block.ms: 5000
+        request.timeout.ms: 10000
+        delivery.timeout.ms: 30000
+        linger.ms: 5
+
+tenantflow:
+  kafka:
+    topic-partitions: ${KAFKA_TOPIC_PARTITIONS:3}
+    topic-replicas: ${KAFKA_TOPIC_REPLICAS:1}
+
