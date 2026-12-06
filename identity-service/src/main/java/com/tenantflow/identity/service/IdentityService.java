@@ -7,10 +7,12 @@ import com.tenantflow.identity.dto.RegisterRequest;
 import com.tenantflow.identity.dto.UserResponse;
 import com.tenantflow.identity.entity.Role;
 import com.tenantflow.identity.entity.User;
+import com.tenantflow.identity.event.UserRegisteredEvent;
 import com.tenantflow.identity.exception.EmailAlreadyExistsException;
 import com.tenantflow.identity.exception.InvalidCredentialsException;
 import com.tenantflow.identity.exception.UserNotFoundException;
 import com.tenantflow.identity.repository.UserRepository;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.AuthenticationException;
@@ -28,19 +30,23 @@ public class IdentityService {
     private final AuthenticationManager authenticationManager;
     private final JwtService jwtService;
     private final RefreshTokenService refreshTokenService;
+    private final ApplicationEventPublisher applicationEventPublisher;
 
     public IdentityService(UserRepository userRepository,
                            PasswordEncoder passwordEncoder,
                            AuthenticationManager authenticationManager,
                            JwtService jwtService,
-                           RefreshTokenService refreshTokenService) {
+                           RefreshTokenService refreshTokenService,
+                           ApplicationEventPublisher applicationEventPublisher) {
         this.userRepository = userRepository;
         this.passwordEncoder = passwordEncoder;
         this.authenticationManager = authenticationManager;
         this.jwtService = jwtService;
         this.refreshTokenService = refreshTokenService;
+        this.applicationEventPublisher = applicationEventPublisher;
     }
 
+    @Transactional
     public UserResponse registerUser(RegisterRequest request) {
         if (userRepository.existsByEmail(request.getEmail())) {
             throw new EmailAlreadyExistsException(request.getEmail());
@@ -53,6 +59,9 @@ public class IdentityService {
         user.setRole(Role.USER);
 
         User saved = userRepository.save(user);
+        // Delivered to Kafka by UserEventListener only once this transaction commits.
+        applicationEventPublisher.publishEvent(
+                UserRegisteredEvent.of(saved.getId(), saved.getEmail(), saved.getRole().name()));
 
         return toUserResponse(saved);
     }
