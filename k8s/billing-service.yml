@@ -32,6 +32,8 @@ spec:
               value: postgres
             - name: KAFKA_BOOTSTRAP_SERVERS
               value: kafka:9092
+            - name: REDIS_HOST
+              value: redis
           readinessProbe:
             tcpSocket:
               port: 8083
