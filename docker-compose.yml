@@ -217,10 +217,13 @@ services:
       SPRING_CONFIG_IMPORT: optional:configserver:http://config-server:8888
       EUREKA_CLIENT_SERVICEURL_DEFAULTZONE: http://eureka-server:8761/eureka
       SPRING_DATA_MONGODB_URI: mongodb://mongodb:27017/tenantflow_audit
+      KAFKA_BOOTSTRAP_SERVERS: kafka:29092
     depends_on:
       config-server:
         condition: service_healthy
       mongodb:
+        condition: service_healthy
+      kafka:
         condition: service_healthy
     networks:
       - tenantflow-net
