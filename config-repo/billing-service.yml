@@ -28,6 +28,19 @@ spring:
       value-deserializer: org.apache.kafka.common.serialization.StringDeserializer
     listener:
       concurrency: ${KAFKA_LISTENER_CONCURRENCY:3}
+  data:
+    redis:
+      # REDIS_HOST, not REDIS_PORT: Kubernetes injects REDIS_PORT=tcp://... for a Service named "redis".
+      host: ${REDIS_HOST:localhost}
+      port: 6379
+      connect-timeout: 500ms
+      timeout: 500ms
+  cache:
+    type: redis
+
+tenantflow:
+  cache:
+    tenant-schema-ttl: ${TENANT_CACHE_TTL:PT10M}
 
 eureka:
   client:
