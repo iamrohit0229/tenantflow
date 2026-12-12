@@ -14,6 +14,20 @@ spring:
     properties:
       hibernate:
         format_sql: true
+  # Billing's own platform-level tables (usage metering) in the public schema.
+  sql:
+    init:
+      mode: always
+      schema-locations: classpath:db/billing-schema.sql
+  kafka:
+    consumer:
+      group-id: billing-service
+      # A new consumer group starts from the oldest retained event; processed_events prevents double counting.
+      auto-offset-reset: earliest
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+    listener:
+      concurrency: ${KAFKA_LISTENER_CONCURRENCY:3}
 
 eureka:
   client:
