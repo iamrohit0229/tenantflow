@@ -5,6 +5,17 @@ spring:
   data:
     mongodb:
       uri: mongodb://localhost:27017/tenantflow_audit
+      # Creates the @Indexed / @CompoundIndex indexes on AuditLog used by the query endpoint.
+      auto-index-creation: true
+  kafka:
+    consumer:
+      group-id: audit-service
+      # A new consumer group starts from the oldest retained event; event ids make replays idempotent.
+      auto-offset-reset: earliest
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+    listener:
+      concurrency: ${KAFKA_LISTENER_CONCURRENCY:3}
 
 eureka:
   client:

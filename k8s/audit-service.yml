@@ -26,6 +26,8 @@ spec:
               value: http://eureka-server:8761/eureka
             - name: SPRING_DATA_MONGODB_URI
               value: mongodb://mongodb:27017/tenantflow_audit
+            - name: KAFKA_BOOTSTRAP_SERVERS
+              value: kafka:9092
           readinessProbe:
             tcpSocket:
               port: 8084
