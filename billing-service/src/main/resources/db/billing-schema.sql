@@ -15,3 +15,10 @@ CREATE TABLE IF NOT EXISTS public.processed_events (
     event_id     UUID PRIMARY KEY,
     processed_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT now()
 );
+
+-- Tenants without a row are on the FREE plan.
+CREATE TABLE IF NOT EXISTS public.tenant_plans (
+    tenant_id  UUID PRIMARY KEY,
+    plan       VARCHAR(20)              NOT NULL,
+    updated_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT now()
+);

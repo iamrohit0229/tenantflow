@@ -7,6 +7,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDate;
+import java.time.YearMonth;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.UUID;
@@ -38,6 +39,12 @@ public class UsageService {
             FROM public.tenant_api_usage
             WHERE tenant_id = ? AND usage_date BETWEEN ? AND ?
             ORDER BY usage_date, service
+            """;
+
+    private static final String SUM_CALLS = """
+            SELECT COALESCE(SUM(call_count), 0)
+            FROM public.tenant_api_usage
+            WHERE tenant_id = ? AND usage_date BETWEEN ? AND ?
             """;
 
     private final JdbcTemplate jdbcTemplate;
@@ -72,5 +79,10 @@ public class UsageService {
         long totalCalls = days.stream().mapToLong(DailyUsage::callCount).sum();
         long totalErrors = days.stream().mapToLong(DailyUsage::errorCount).sum();
         return new UsageResponse(tenantId, from, to, totalCalls, totalErrors, days);
+    }
+
+    public long monthlyCallCount(UUID tenantId, YearMonth month) {
+        Long calls = jdbcTemplate.queryForObject(SUM_CALLS, Long.class, tenantId, month.atDay(1), month.atEndOfMonth());
+        return calls == null ? 0 : calls;
     }
 }
