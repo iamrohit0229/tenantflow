@@ -3,8 +3,10 @@ package com.tenantflow.tenant.service;
 import com.tenantflow.tenant.dto.CreateTenantRequest;
 import com.tenantflow.tenant.dto.TenantResponse;
 import com.tenantflow.tenant.entity.Tenant;
+import com.tenantflow.tenant.event.TenantCreatedEvent;
 import com.tenantflow.tenant.exception.TenantNotFoundException;
 import com.tenantflow.tenant.repository.TenantRepository;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -19,10 +21,14 @@ public class TenantService {
 
     private final TenantRepository tenantRepository;
     private final TenantSchemaProvisioner schemaProvisioner;
+    private final ApplicationEventPublisher applicationEventPublisher;
 
-    public TenantService(TenantRepository tenantRepository, TenantSchemaProvisioner schemaProvisioner) {
+    public TenantService(TenantRepository tenantRepository,
+                         TenantSchemaProvisioner schemaProvisioner,
+                         ApplicationEventPublisher applicationEventPublisher) {
         this.tenantRepository = tenantRepository;
         this.schemaProvisioner = schemaProvisioner;
+        this.applicationEventPublisher = applicationEventPublisher;
     }
 
     // PostgreSQL DDL is transactional: a failed insert or CREATE SCHEMA rolls back both.
@@ -33,6 +39,9 @@ public class TenantService {
         tenant.setSchemaName(generateSchemaName(request.getName()));
         Tenant saved = tenantRepository.saveAndFlush(tenant);
         schemaProvisioner.createSchema(saved.getSchemaName());
+        // Delivered to Kafka by TenantEventListener only once this transaction commits.
+        applicationEventPublisher.publishEvent(
+                TenantCreatedEvent.of(saved.getId(), saved.getName(), saved.getSchemaName()));
 
         return new TenantResponse(saved.getId(), saved.getName(), saved.getSchemaName(), saved.getCreatedAt());
     }
