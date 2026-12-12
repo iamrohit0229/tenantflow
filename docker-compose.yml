@@ -85,6 +85,21 @@ services:
     networks:
       - tenantflow-net
 
+  redis:
+    image: redis:7-alpine
+    container_name: redis
+    # Rate-limit buckets are short-lived; no persistence needed.
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - tenantflow-net
+
   eureka-server:
     build: ./eureka-server
     image: tenantflow/eureka-server:latest
@@ -132,8 +147,11 @@ services:
     environment:
       SPRING_CONFIG_IMPORT: optional:configserver:http://config-server:8888
       EUREKA_CLIENT_SERVICEURL_DEFAULTZONE: http://eureka-server:8761/eureka
+      REDIS_HOST: redis
     depends_on:
       config-server:
+        condition: service_healthy
+      redis:
         condition: service_healthy
     networks:
       - tenantflow-net
