@@ -41,6 +41,25 @@ spring:
 tenantflow:
   cache:
     tenant-schema-ttl: ${TENANT_CACHE_TTL:PT10M}
+  billing:
+    currency: USD
+    # hard-limit: true refuses calls past included-calls; false bills them as overage.
+    plans:
+      FREE:
+        monthly-fee: 0.00
+        included-calls: 1000
+        overage-price-per-call: 0.00
+        hard-limit: true
+      BASIC:
+        monthly-fee: 29.00
+        included-calls: 50000
+        overage-price-per-call: 0.0005
+        hard-limit: false
+      PRO:
+        monthly-fee: 99.00
+        included-calls: 500000
+        overage-price-per-call: 0.0002
+        hard-limit: false
 
 eureka:
   client:
