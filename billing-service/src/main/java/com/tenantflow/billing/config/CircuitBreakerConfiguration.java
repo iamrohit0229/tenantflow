@@ -1,5 +1,6 @@
 package com.tenantflow.billing.config;
 
+import io.github.resilience4j.bulkhead.BulkheadFullException;
 import io.github.resilience4j.circuitbreaker.CircuitBreakerConfig;
 import io.github.resilience4j.timelimiter.TimeLimiterConfig;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
@@ -26,8 +27,9 @@ public class CircuitBreakerConfiguration {
                 .waitDurationInOpenState(properties.waitDurationInOpenState())
                 .permittedNumberOfCallsInHalfOpenState(properties.permittedNumberOfCallsInHalfOpenState())
                 .automaticTransitionFromOpenToHalfOpenEnabled(true)
-                // A 4xx means tenant-service answered correctly (e.g. unknown tenant), so it is not an outage.
-                .ignoreExceptions(HttpClientErrorException.class)
+                // A 4xx means tenant-service answered correctly (e.g. unknown tenant), so it is not an outage;
+                // a full bulkhead is billing's own overload, not a tenant-service failure.
+                .ignoreExceptions(HttpClientErrorException.class, BulkheadFullException.class)
                 .build();
         TimeLimiterConfig timeLimiterConfig = TimeLimiterConfig.custom()
                 .timeoutDuration(properties.timeout())

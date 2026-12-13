@@ -5,8 +5,11 @@ import com.tenantflow.billing.context.TenantSchemaNames;
 import com.tenantflow.billing.dto.ApiResponse;
 import com.tenantflow.billing.dto.TenantResponse;
 import com.tenantflow.billing.exception.TenantResolutionException;
+import com.tenantflow.billing.exception.TransientTenantLookupException;
 import com.tenantflow.common.security.ServiceTokenService;
+import io.github.resilience4j.bulkhead.BulkheadFullException;
 import io.github.resilience4j.circuitbreaker.CallNotPermittedException;
+import io.github.resilience4j.retry.Retry;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.cache.annotation.Cacheable;
@@ -43,24 +46,26 @@ public class TenantLookupService {
     private final RestTemplate restTemplate;
     private final ServiceTokenService serviceTokenService;
     private final CircuitBreaker tenantServiceCircuitBreaker;
+    private final Retry tenantServiceRetry;
 
     public TenantLookupService(RestTemplate restTemplate, ServiceTokenService serviceTokenService,
-                               CircuitBreakerFactory<?, ?> circuitBreakerFactory) {
+                               CircuitBreakerFactory<?, ?> circuitBreakerFactory, Retry tenantServiceRetry) {
         this.restTemplate = restTemplate;
         this.serviceTokenService = serviceTokenService;
         this.tenantServiceCircuitBreaker = circuitBreakerFactory.create(CircuitBreakerConfiguration.TENANT_SERVICE_CIRCUIT_BREAKER);
+        this.tenantServiceRetry = tenantServiceRetry;
     }
 
     @Cacheable(cacheNames = CACHE_NAME, key = "#tenantId.toString()")
     public String resolveSchemaName(UUID tenantId) {
-        // Authenticate as billing-service itself; the end user's token is never forwarded downstream.
-        HttpHeaders headers = new HttpHeaders();
-        headers.set(ServiceTokenService.HEADER, serviceTokenService.issue(TENANT_SERVICE));
-
-        ApiResponse<TenantResponse> body = tenantServiceCircuitBreaker.run(
-                () -> restTemplate.exchange(TENANT_LOOKUP_URL, HttpMethod.GET, new HttpEntity<>(headers),
-                        TENANT_RESPONSE_TYPE, tenantId).getBody(),
-                failure -> handleLookupFailure(tenantId, failure));
+        ApiResponse<TenantResponse> body;
+        try {
+            body = tenantServiceRetry.executeSupplier(() -> fetchTenant(tenantId));
+        } catch (TransientTenantLookupException ex) {
+            log.error("Tenant lookup failed for {} after {} attempts", tenantId,
+                    tenantServiceRetry.getRetryConfig().getMaxAttempts(), ex.getCause());
+            throw new TenantResolutionException(HttpStatus.SERVICE_UNAVAILABLE, "Tenant lookup is currently unavailable");
+        }
 
         String schemaName = body == null || body.getData() == null ? null : body.getData().getSchemaName();
         if (!TenantSchemaNames.isValid(schemaName) || "public".equals(schemaName)) {
@@ -70,6 +75,18 @@ public class TenantLookupService {
         return schemaName;
     }
 
+    private ApiResponse<TenantResponse> fetchTenant(UUID tenantId) {
+        // Authenticate as billing-service itself; a fresh service token per attempt since tokens are short-lived.
+        HttpHeaders headers = new HttpHeaders();
+        headers.set(ServiceTokenService.HEADER, serviceTokenService.issue(TENANT_SERVICE));
+
+        return tenantServiceCircuitBreaker.run(
+                () -> restTemplate.exchange(TENANT_LOOKUP_URL, HttpMethod.GET, new HttpEntity<>(headers),
+                        TENANT_RESPONSE_TYPE, tenantId).getBody(),
+                failure -> handleLookupFailure(tenantId, failure));
+    }
+
+    // Throws TransientTenantLookupException only for failures worth retrying; everything else fails fast.
     private ApiResponse<TenantResponse> handleLookupFailure(UUID tenantId, Throwable failure) {
         Throwable cause = failure instanceof ExecutionException && failure.getCause() != null ? failure.getCause() : failure;
         if (cause instanceof HttpClientErrorException.NotFound) {
@@ -77,9 +94,16 @@ public class TenantLookupService {
         }
         if (cause instanceof CallNotPermittedException) {
             log.warn("Tenant lookup for {} short-circuited: tenant-service circuit breaker is open", tenantId);
-        } else {
-            log.error("Tenant lookup failed for {}", tenantId, cause);
+            throw new TenantResolutionException(HttpStatus.SERVICE_UNAVAILABLE, "Tenant lookup is currently unavailable");
         }
-        throw new TenantResolutionException(HttpStatus.SERVICE_UNAVAILABLE, "Tenant lookup is currently unavailable");
+        if (cause instanceof BulkheadFullException) {
+            log.warn("Tenant lookup for {} rejected: tenant-service bulkhead is full", tenantId);
+            throw new TenantResolutionException(HttpStatus.SERVICE_UNAVAILABLE, "Tenant lookup is busy, please retry shortly");
+        }
+        if (cause instanceof HttpClientErrorException) {
+            log.error("tenant-service rejected lookup for {}", tenantId, cause);
+            throw new TenantResolutionException(HttpStatus.SERVICE_UNAVAILABLE, "Tenant lookup is currently unavailable");
+        }
+        throw new TransientTenantLookupException(cause);
     }
 }
