@@ -1,0 +1,24 @@
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+
+scrape_configs:
+  # The 5 TenantFlow services; every metric already carries an `application` tag set by the service itself.
+  - job_name: tenantflow-services
+    metrics_path: /actuator/prometheus
+    static_configs:
+      - targets: ["api-gateway:8080"]
+        labels:
+          service: api-gateway
+      - targets: ["tenant-service:8081"]
+        labels:
+          service: tenant-service
+      - targets: ["identity-service:8082"]
+        labels:
+          service: identity-service
+      - targets: ["billing-service:8083"]
+        labels:
+          service: billing-service
+      - targets: ["audit-service:8084"]
+        labels:
+          service: audit-service
