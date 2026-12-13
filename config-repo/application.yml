@@ -10,6 +10,9 @@ jwt:
     - /api/auth/logout
     # Scraped by Prometheus without a JWT; only operational metrics, and not routed by the gateway.
     - /actuator/prometheus
+    # Probed by Docker/Kubernetes without a JWT; returns statuses only (details are never shown).
+    - /actuator/health
+    - /actuator/health/**
 
 # Separate key for service-to-service tokens; must differ from jwt.secret. Override via INTERNAL_AUTH_SECRET.
 internal-auth:
@@ -43,6 +46,14 @@ management:
     web:
       exposure:
         include: health,info,prometheus
+  endpoint:
+    health:
+      # /actuator/health/liveness and /actuator/health/readiness (also outside Kubernetes, for Compose).
+      probes:
+        enabled: true
+      # Component UP/DOWN is visible to anonymous callers; connection details never are.
+      show-components: always
+      show-details: never
   metrics:
     tags:
       # Lets one Grafana dashboard split every metric by service.

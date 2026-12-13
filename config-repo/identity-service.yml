@@ -15,6 +15,14 @@ eureka:
     service-url:
       defaultZone: http://localhost:8761/eureka
 
+# Not ready without its database; liveness stays app-only so a DB outage never restarts the pod.
+management:
+  endpoint:
+    health:
+      group:
+        readiness:
+          include: readinessState,db
+
 refresh-token:
   expiration-ms: ${REFRESH_TOKEN_EXPIRATION_MS:604800000}
 
