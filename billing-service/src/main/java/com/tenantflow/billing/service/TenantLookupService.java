@@ -1,13 +1,17 @@
 package com.tenantflow.billing.service;
 
+import com.tenantflow.billing.config.CircuitBreakerConfiguration;
 import com.tenantflow.billing.context.TenantSchemaNames;
 import com.tenantflow.billing.dto.ApiResponse;
 import com.tenantflow.billing.dto.TenantResponse;
 import com.tenantflow.billing.exception.TenantResolutionException;
 import com.tenantflow.common.security.ServiceTokenService;
+import io.github.resilience4j.circuitbreaker.CallNotPermittedException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.cache.annotation.Cacheable;
+import org.springframework.cloud.client.circuitbreaker.CircuitBreaker;
+import org.springframework.cloud.client.circuitbreaker.CircuitBreakerFactory;
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
@@ -15,10 +19,10 @@ import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.web.client.HttpClientErrorException;
-import org.springframework.web.client.RestClientException;
 import org.springframework.web.client.RestTemplate;
 
 import java.util.UUID;
+import java.util.concurrent.ExecutionException;
 
 /**
  * Resolves a tenant's schema name from tenant-service. Results are cached in Redis because the schema
@@ -38,10 +42,13 @@ public class TenantLookupService {
 
     private final RestTemplate restTemplate;
     private final ServiceTokenService serviceTokenService;
+    private final CircuitBreaker tenantServiceCircuitBreaker;
 
-    public TenantLookupService(RestTemplate restTemplate, ServiceTokenService serviceTokenService) {
+    public TenantLookupService(RestTemplate restTemplate, ServiceTokenService serviceTokenService,
+                               CircuitBreakerFactory<?, ?> circuitBreakerFactory) {
         this.restTemplate = restTemplate;
         this.serviceTokenService = serviceTokenService;
+        this.tenantServiceCircuitBreaker = circuitBreakerFactory.create(CircuitBreakerConfiguration.TENANT_SERVICE_CIRCUIT_BREAKER);
     }
 
     @Cacheable(cacheNames = CACHE_NAME, key = "#tenantId.toString()")
@@ -50,16 +57,10 @@ public class TenantLookupService {
         HttpHeaders headers = new HttpHeaders();
         headers.set(ServiceTokenService.HEADER, serviceTokenService.issue(TENANT_SERVICE));
 
-        ApiResponse<TenantResponse> body;
-        try {
-            body = restTemplate.exchange(TENANT_LOOKUP_URL, HttpMethod.GET, new HttpEntity<>(headers),
-                    TENANT_RESPONSE_TYPE, tenantId).getBody();
-        } catch (HttpClientErrorException.NotFound ex) {
-            throw new TenantResolutionException(HttpStatus.NOT_FOUND, "Tenant not found: " + tenantId);
-        } catch (RestClientException ex) {
-            log.error("Tenant lookup failed for {}", tenantId, ex);
-            throw new TenantResolutionException(HttpStatus.SERVICE_UNAVAILABLE, "Tenant lookup is currently unavailable");
-        }
+        ApiResponse<TenantResponse> body = tenantServiceCircuitBreaker.run(
+                () -> restTemplate.exchange(TENANT_LOOKUP_URL, HttpMethod.GET, new HttpEntity<>(headers),
+                        TENANT_RESPONSE_TYPE, tenantId).getBody(),
+                failure -> handleLookupFailure(tenantId, failure));
 
         String schemaName = body == null || body.getData() == null ? null : body.getData().getSchemaName();
         if (!TenantSchemaNames.isValid(schemaName) || "public".equals(schemaName)) {
@@ -67,5 +68,18 @@ public class TenantLookupService {
             throw new TenantResolutionException(HttpStatus.INTERNAL_SERVER_ERROR, "Tenant schema could not be resolved");
         }
         return schemaName;
+    }
+
+    private ApiResponse<TenantResponse> handleLookupFailure(UUID tenantId, Throwable failure) {
+        Throwable cause = failure instanceof ExecutionException && failure.getCause() != null ? failure.getCause() : failure;
+        if (cause instanceof HttpClientErrorException.NotFound) {
+            throw new TenantResolutionException(HttpStatus.NOT_FOUND, "Tenant not found: " + tenantId);
+        }
+        if (cause instanceof CallNotPermittedException) {
+            log.warn("Tenant lookup for {} short-circuited: tenant-service circuit breaker is open", tenantId);
+        } else {
+            log.error("Tenant lookup failed for {}", tenantId, cause);
+        }
+        throw new TenantResolutionException(HttpStatus.SERVICE_UNAVAILABLE, "Tenant lookup is currently unavailable");
     }
 }

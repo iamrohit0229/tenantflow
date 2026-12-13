@@ -41,6 +41,15 @@ spring:
 tenantflow:
   cache:
     tenant-schema-ttl: ${TENANT_CACHE_TTL:PT10M}
+  circuit-breaker:
+    # billing -> tenant-service lookup; 4xx answers (e.g. tenant not found) never count as failures.
+    tenant-service:
+      failure-rate-threshold: 50
+      sliding-window-size: 10
+      minimum-number-of-calls: 5
+      wait-duration-in-open-state: 30s
+      permitted-number-of-calls-in-half-open-state: 3
+      timeout: 2s
   billing:
     currency: USD
     # hard-limit: true refuses calls past included-calls; false bills them as overage.
