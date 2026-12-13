@@ -8,6 +8,8 @@ jwt:
     - /api/auth/login
     - /api/auth/refresh
     - /api/auth/logout
+    # Scraped by Prometheus without a JWT; only operational metrics, and not routed by the gateway.
+    - /actuator/prometheus
 
 # Separate key for service-to-service tokens; must differ from jwt.secret. Override via INTERNAL_AUTH_SECRET.
 internal-auth:
@@ -37,6 +39,18 @@ spring:
 
 # Distributed tracing (Micrometer Tracing + Brave -> Zipkin). Host/IDE: localhost | Compose/K8s: zipkin.
 management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus
+  metrics:
+    tags:
+      # Lets one Grafana dashboard split every metric by service.
+      application: ${spring.application.name}
+    distribution:
+      # Histogram buckets so Grafana can compute p95/p99 latency across instances.
+      percentiles-histogram:
+        http.server.requests: true
   tracing:
     sampling:
       # 1.0 traces every request (dev); lower it via TRACING_SAMPLING_PROBABILITY under real load.

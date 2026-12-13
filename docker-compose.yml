@@ -263,6 +263,28 @@ services:
     networks:
       - tenantflow-net
 
+  # Metrics: scrapes /actuator/prometheus on the 5 TenantFlow services; dashboards in Grafana (TenantFlow folder).
+  prometheus:
+    image: prom/prometheus:v2.53.0
+    container_name: prometheus
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=7d
+    ports:
+      - "9090:9090"
+    volumes:
+      - ./observability/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus-data:/prometheus
+    healthcheck:
+      test: ["CMD-SHELL", "wget --no-verbose --tries=1 --spider http://localhost:9090/-/ready || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+    networks:
+      - tenantflow-net
+
   # Centralized logging: Promtail ships every TenantFlow container's stdout to Loki; browse in Grafana (Explore).
   loki:
     image: grafana/loki:2.9.8
@@ -310,9 +332,13 @@ services:
       GF_ANALYTICS_REPORTING_ENABLED: "false"
     volumes:
       - ./observability/grafana/provisioning/datasources:/etc/grafana/provisioning/datasources:ro
+      - ./observability/grafana/provisioning/dashboards:/etc/grafana/provisioning/dashboards:ro
+      - ./observability/grafana/dashboards:/etc/grafana/dashboards:ro
       - grafana-data:/var/lib/grafana
     depends_on:
       loki:
+        condition: service_healthy
+      prometheus:
         condition: service_healthy
     networks:
       - tenantflow-net
@@ -326,6 +352,7 @@ volumes:
   loki-data:
   promtail-positions:
   grafana-data:
+  prometheus-data:
 
 networks:
   tenantflow-net:

@@ -264,6 +264,35 @@ data:
         editable: false
         jsonData:
           maxLines: 1000
+  prometheus.yml: |
+    apiVersion: 1
+    datasources:
+      - name: Prometheus
+        type: prometheus
+        uid: prometheus
+        access: proxy
+        url: http://prometheus:9090
+        isDefault: false
+        editable: false
+        jsonData:
+          timeInterval: 15s
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: grafana-dashboard-providers
+  namespace: tenantflow
+data:
+  tenantflow.yml: |
+    apiVersion: 1
+    providers:
+      - name: tenantflow
+        folder: TenantFlow
+        type: file
+        disableDeletion: true
+        allowUiUpdates: false
+        options:
+          path: /etc/grafana/dashboards
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -298,6 +327,10 @@ spec:
           volumeMounts:
             - name: grafana-datasources
               mountPath: /etc/grafana/provisioning/datasources
+            - name: grafana-dashboard-providers
+              mountPath: /etc/grafana/provisioning/dashboards
+            - name: grafana-dashboards
+              mountPath: /etc/grafana/dashboards
           readinessProbe:
             httpGet:
               path: /api/health
@@ -308,6 +341,15 @@ spec:
         - name: grafana-datasources
           configMap:
             name: grafana-datasources
+        - name: grafana-dashboard-providers
+          configMap:
+            name: grafana-dashboard-providers
+        # Built from observability/grafana/dashboards (single source of truth for Compose and K8s):
+        #   kubectl create configmap grafana-dashboards -n tenantflow --from-file=observability/grafana/dashboards --dry-run=client -o yaml | kubectl apply -f -
+        - name: grafana-dashboards
+          configMap:
+            name: grafana-dashboards
+            optional: true
 ---
 apiVersion: v1
 kind: Service
