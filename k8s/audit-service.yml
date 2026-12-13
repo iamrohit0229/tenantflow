@@ -24,15 +24,33 @@ spec:
               value: optional:configserver:http://config-server:8888
             - name: EUREKA_CLIENT_SERVICEURL_DEFAULTZONE
               value: http://eureka-server:8761/eureka
+            - name: ZIPKIN_ENDPOINT
+              value: http://zipkin:9411/api/v2/spans
             - name: SPRING_DATA_MONGODB_URI
               value: mongodb://mongodb:27017/tenantflow_audit
             - name: KAFKA_BOOTSTRAP_SERVERS
               value: kafka:9092
-          readinessProbe:
-            tcpSocket:
+          # Up to 3 minutes to start; liveness/readiness only begin once this succeeds.
+          startupProbe:
+            httpGet:
+              path: /actuator/health/liveness
               port: 8084
-            initialDelaySeconds: 40
+            periodSeconds: 5
+            failureThreshold: 36
+          livenessProbe:
+            httpGet:
+              path: /actuator/health/liveness
+              port: 8084
+            periodSeconds: 15
+            timeoutSeconds: 5
+            failureThreshold: 3
+          readinessProbe:
+            httpGet:
+              path: /actuator/health/readiness
+              port: 8084
             periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 3
 ---
 apiVersion: v1
 kind: Service

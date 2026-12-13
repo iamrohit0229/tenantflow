@@ -8,6 +8,11 @@ jwt:
     - /api/auth/login
     - /api/auth/refresh
     - /api/auth/logout
+    # Scraped by Prometheus without a JWT; only operational metrics, and not routed by the gateway.
+    - /actuator/prometheus
+    # Probed by Docker/Kubernetes without a JWT; returns statuses only (details are never shown).
+    - /actuator/health
+    - /actuator/health/**
 
 # Separate key for service-to-service tokens; must differ from jwt.secret. Override via INTERNAL_AUTH_SECRET.
 internal-auth:
@@ -29,6 +34,41 @@ spring:
         request.timeout.ms: 10000
         delivery.timeout.ms: 30000
         linger.ms: 5
+    # Trace context travels in Kafka record headers from producer to consumer.
+    template:
+      observation-enabled: true
+    listener:
+      observation-enabled: true
+
+# Distributed tracing (Micrometer Tracing + Brave -> Zipkin). Host/IDE: localhost | Compose/K8s: zipkin.
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus
+  endpoint:
+    health:
+      # /actuator/health/liveness and /actuator/health/readiness (also outside Kubernetes, for Compose).
+      probes:
+        enabled: true
+      # Component UP/DOWN is visible to anonymous callers; connection details never are.
+      show-components: always
+      show-details: never
+  metrics:
+    tags:
+      # Lets one Grafana dashboard split every metric by service.
+      application: ${spring.application.name}
+    distribution:
+      # Histogram buckets so Grafana can compute p95/p99 latency across instances.
+      percentiles-histogram:
+        http.server.requests: true
+  tracing:
+    sampling:
+      # 1.0 traces every request (dev); lower it via TRACING_SAMPLING_PROBABILITY under real load.
+      probability: ${TRACING_SAMPLING_PROBABILITY:1.0}
+  zipkin:
+    tracing:
+      endpoint: ${ZIPKIN_ENDPOINT:http://localhost:9411/api/v2/spans}
 
 tenantflow:
   kafka:

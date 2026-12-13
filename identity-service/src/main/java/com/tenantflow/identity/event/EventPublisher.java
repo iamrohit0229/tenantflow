@@ -4,6 +4,7 @@ import jakarta.annotation.PreDestroy;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.core.task.TaskRejectedException;
+import org.springframework.core.task.support.ContextPropagatingTaskDecorator;
 import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
 import org.springframework.stereotype.Component;
@@ -29,6 +30,8 @@ public class EventPublisher {
         executor.setThreadNamePrefix("kafka-events-");
         executor.setWaitForTasksToCompleteOnShutdown(true);
         executor.setAwaitTerminationSeconds(10);
+        // Carries the request's trace context onto the publishing thread so the Kafka span joins the same trace.
+        executor.setTaskDecorator(new ContextPropagatingTaskDecorator());
         executor.initialize();
     }
 

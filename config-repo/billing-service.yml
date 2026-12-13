@@ -37,10 +37,35 @@ spring:
       timeout: 500ms
   cache:
     type: redis
+  cloud:
+    circuitbreaker:
+      resilience4j:
+        # Semaphore bulkhead: the call already runs on the time limiter's thread, no second pool needed.
+        enable-semaphore-default-bulkhead: true
 
 tenantflow:
   cache:
     tenant-schema-ttl: ${TENANT_CACHE_TTL:PT10M}
+  circuit-breaker:
+    # billing -> tenant-service lookup; 4xx answers (e.g. tenant not found) never count as failures.
+    tenant-service:
+      failure-rate-threshold: 50
+      sliding-window-size: 10
+      minimum-number-of-calls: 5
+      wait-duration-in-open-state: 30s
+      permitted-number-of-calls-in-half-open-state: 3
+      timeout: 2s
+  retry:
+    # Only transient failures (5xx, I/O, timeout) are retried; 4xx, open circuit and full bulkhead fail fast.
+    tenant-service:
+      max-attempts: 3
+      wait-duration: 200ms
+      backoff-multiplier: 2
+  bulkhead:
+    # Caps concurrent tenant-service lookups so a slow tenant-service cannot tie up every request thread.
+    tenant-service:
+      max-concurrent-calls: 10
+      max-wait-duration: 100ms
   billing:
     currency: USD
     # hard-limit: true refuses calls past included-calls; false bills them as overage.
@@ -65,3 +90,11 @@ eureka:
   client:
     service-url:
       defaultZone: http://localhost:8761/eureka
+
+# Not ready without its database; Redis is left out because the cache degrades gracefully (Task 3.6).
+management:
+  endpoint:
+    health:
+      group:
+        readiness:
+          include: readinessState,db
