@@ -90,3 +90,11 @@ eureka:
   client:
     service-url:
       defaultZone: http://localhost:8761/eureka
+
+# Not ready without its database; Redis is left out because the cache degrades gracefully (Task 3.6).
+management:
+  endpoint:
+    health:
+      group:
+        readiness:
+          include: readinessState,db
