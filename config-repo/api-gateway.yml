@@ -7,6 +7,9 @@ eureka:
       defaultZone: http://localhost:8761/eureka
 
 spring:
+  # Restores the trace context (and MDC traceId/spanId) on Reactor threads.
+  reactor:
+    context-propagation: auto
   data:
     redis:
       # REDIS_HOST, not REDIS_PORT: Kubernetes injects REDIS_PORT=tcp://... for a Service named "redis".

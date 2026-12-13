@@ -10,6 +10,8 @@ import com.tenantflow.common.security.ServiceTokenService;
 import io.github.resilience4j.bulkhead.BulkheadFullException;
 import io.github.resilience4j.circuitbreaker.CallNotPermittedException;
 import io.github.resilience4j.retry.Retry;
+import io.micrometer.context.ContextSnapshot;
+import io.micrometer.context.ContextSnapshotFactory;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.cache.annotation.Cacheable;
@@ -42,6 +44,7 @@ public class TenantLookupService {
     private static final ParameterizedTypeReference<ApiResponse<TenantResponse>> TENANT_RESPONSE_TYPE =
             new ParameterizedTypeReference<>() {
             };
+    private static final ContextSnapshotFactory CONTEXT_SNAPSHOTS = ContextSnapshotFactory.builder().build();
 
     private final RestTemplate restTemplate;
     private final ServiceTokenService serviceTokenService;
@@ -80,9 +83,15 @@ public class TenantLookupService {
         HttpHeaders headers = new HttpHeaders();
         headers.set(ServiceTokenService.HEADER, serviceTokenService.issue(TENANT_SERVICE));
 
+        // The circuit breaker runs the call on another thread; restore the request's trace context there.
+        ContextSnapshot traceContext = CONTEXT_SNAPSHOTS.captureAll();
         return tenantServiceCircuitBreaker.run(
-                () -> restTemplate.exchange(TENANT_LOOKUP_URL, HttpMethod.GET, new HttpEntity<>(headers),
-                        TENANT_RESPONSE_TYPE, tenantId).getBody(),
+                () -> {
+                    try (ContextSnapshot.Scope ignored = traceContext.setThreadLocals()) {
+                        return restTemplate.exchange(TENANT_LOOKUP_URL, HttpMethod.GET, new HttpEntity<>(headers),
+                                TENANT_RESPONSE_TYPE, tenantId).getBody();
+                    }
+                },
                 failure -> handleLookupFailure(tenantId, failure));
     }
 

@@ -29,6 +29,21 @@ spring:
         request.timeout.ms: 10000
         delivery.timeout.ms: 30000
         linger.ms: 5
+    # Trace context travels in Kafka record headers from producer to consumer.
+    template:
+      observation-enabled: true
+    listener:
+      observation-enabled: true
+
+# Distributed tracing (Micrometer Tracing + Brave -> Zipkin). Host/IDE: localhost | Compose/K8s: zipkin.
+management:
+  tracing:
+    sampling:
+      # 1.0 traces every request (dev); lower it via TRACING_SAMPLING_PROBABILITY under real load.
+      probability: ${TRACING_SAMPLING_PROBABILITY:1.0}
+  zipkin:
+    tracing:
+      endpoint: ${ZIPKIN_ENDPOINT:http://localhost:9411/api/v2/spans}
 
 tenantflow:
   kafka:
