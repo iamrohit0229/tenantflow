@@ -16,3 +16,15 @@ eureka:
   client:
     service-url:
       defaultZone: http://localhost:8761/eureka
+
+# Not a Config Server client, so health settings live here rather than in config-repo.
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      probes:
+        enabled: true
+      show-components: always
