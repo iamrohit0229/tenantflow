@@ -13,7 +13,7 @@ COPY audit-service/pom.xml ./audit-service/pom.xml
 COPY eureka-server/src ./eureka-server/src
 RUN --mount=type=cache,target=/root/.m2 mvn -B -ntp -pl :eureka-server -am package -DskipTests
 
-FROM eclipse-temurin:17-jre-alpine
+FROM eclipse-temurin:17-jre
 WORKDIR /app
 COPY --from=build /app/eureka-server/target/*.jar app.jar
 EXPOSE 8761

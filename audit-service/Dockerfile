@@ -14,7 +14,7 @@ COPY common-security/src ./common-security/src
 COPY audit-service/src ./audit-service/src
 RUN --mount=type=cache,target=/root/.m2 mvn -B -ntp -pl :audit-service -am package -DskipTests
 
-FROM eclipse-temurin:17-jre-alpine
+FROM eclipse-temurin:17-jre
 WORKDIR /app
 COPY --from=build /app/audit-service/target/*.jar app.jar
 EXPOSE 8084

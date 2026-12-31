@@ -14,7 +14,7 @@ COPY common-security/src ./common-security/src
 COPY identity-service/src ./identity-service/src
 RUN --mount=type=cache,target=/root/.m2 mvn -B -ntp -pl :identity-service -am package -DskipTests
 
-FROM eclipse-temurin:17-jre-alpine
+FROM eclipse-temurin:17-jre
 WORKDIR /app
 COPY --from=build /app/identity-service/target/*.jar app.jar
 EXPOSE 8082
