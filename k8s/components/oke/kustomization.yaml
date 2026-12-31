@@ -1,0 +1,45 @@
+apiVersion: kustomize.config.k8s.io/v1alpha1
+kind: Component
+patches:
+  - path: resources.yaml
+  - target:
+      version: v1
+      kind: PersistentVolumeClaim
+    patch: |-
+      - op: add
+        path: /spec/storageClassName
+        value: local-path
+  # NodePorts are cluster-wide, so UAT and PROD would collide; external access arrives with ingress (Task 5.5).
+  - target:
+      version: v1
+      kind: Service
+      name: ^(api-gateway|eureka-server|grafana|prometheus|zipkin)$
+    patch: |-
+      - op: replace
+        path: /spec/type
+        value: ClusterIP
+      - op: remove
+        path: /spec/ports/0/nodePort
+  - target:
+      group: apps
+      version: v1
+      kind: Deployment
+      name: ^(api-gateway|audit-service|billing-service|config-server|eureka-server|identity-service|tenant-service)$
+    patch: |-
+      - op: add
+        path: /spec/template/spec/imagePullSecrets
+        value:
+          - name: ghcr-pull
+      - op: replace
+        path: /spec/template/spec/containers/0/imagePullPolicy
+        value: IfNotPresent
+  # OKE nodes run containerd, so the Docker log directory does not exist.
+  - target:
+      group: apps
+      version: v1
+      kind: DaemonSet
+      name: promtail
+    patch: |-
+      - op: add
+        path: /spec/template/spec/volumes/3/hostPath/type
+        value: DirectoryOrCreate

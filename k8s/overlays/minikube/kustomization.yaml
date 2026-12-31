@@ -4,3 +4,4 @@ namespace: tenantflow
 resources:
   - ../../base
   - namespace.yml
+  - promtail-rbac.yml

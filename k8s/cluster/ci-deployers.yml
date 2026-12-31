@@ -1,0 +1,58 @@
+# GitHub Actions identities: each deployer gets the built-in `admin` role in its own namespace only.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: deployer-uat
+  namespace: tenantflow-ci
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: deployer-uat-token
+  namespace: tenantflow-ci
+  annotations:
+    kubernetes.io/service-account.name: deployer-uat
+type: kubernetes.io/service-account-token
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: deployer-uat-admin
+  namespace: tenantflow-uat
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: admin
+subjects:
+  - kind: ServiceAccount
+    name: deployer-uat
+    namespace: tenantflow-ci
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: deployer-prod
+  namespace: tenantflow-ci
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: deployer-prod-token
+  namespace: tenantflow-ci
+  annotations:
+    kubernetes.io/service-account.name: deployer-prod
+type: kubernetes.io/service-account-token
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: deployer-prod-admin
+  namespace: tenantflow-prod
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: admin
+subjects:
+  - kind: ServiceAccount
+    name: deployer-prod
+    namespace: tenantflow-ci

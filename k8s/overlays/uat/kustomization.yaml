@@ -3,7 +3,8 @@ kind: Kustomization
 namespace: tenantflow-uat
 resources:
   - ../../base
-  - namespace.yml
+components:
+  - ../../components/oke
 images:
   - name: tenantflow/api-gateway
     newName: ghcr.io/iamrohit0229/tenantflow-api-gateway
@@ -27,25 +28,13 @@ images:
     newName: ghcr.io/iamrohit0229/tenantflow-tenant-service
     newTag: develop
 patches:
+  # Both environments' Promtail run on the same nodes, so each needs its own positions file.
   - target:
       group: apps
       version: v1
-      kind: Deployment
-      name: ^(api-gateway|audit-service|billing-service|config-server|eureka-server|identity-service|tenant-service)$
-    patch: |-
-      - op: add
-        path: /spec/template/spec/imagePullSecrets
-        value:
-          - name: ghcr-pull
-      - op: replace
-        path: /spec/template/spec/containers/0/imagePullPolicy
-        value: IfNotPresent
-  - target:
-      group: rbac.authorization.k8s.io
-      version: v1
-      kind: ClusterRoleBinding
-      name: tenantflow-promtail
+      kind: DaemonSet
+      name: promtail
     patch: |-
       - op: replace
-        path: /metadata/name
-        value: tenantflow-promtail-uat
+        path: /spec/template/spec/volumes/1/hostPath/path
+        value: /run/promtail-uat
