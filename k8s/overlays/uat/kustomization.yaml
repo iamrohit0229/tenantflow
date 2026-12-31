@@ -1,0 +1,51 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: tenantflow-uat
+resources:
+  - ../../base
+  - namespace.yml
+images:
+  - name: tenantflow/api-gateway
+    newName: ghcr.io/iamrohit0229/tenantflow-api-gateway
+    newTag: develop
+  - name: tenantflow/audit-service
+    newName: ghcr.io/iamrohit0229/tenantflow-audit-service
+    newTag: develop
+  - name: tenantflow/billing-service
+    newName: ghcr.io/iamrohit0229/tenantflow-billing-service
+    newTag: develop
+  - name: tenantflow/config-server
+    newName: ghcr.io/iamrohit0229/tenantflow-config-server
+    newTag: develop
+  - name: tenantflow/eureka-server
+    newName: ghcr.io/iamrohit0229/tenantflow-eureka-server
+    newTag: develop
+  - name: tenantflow/identity-service
+    newName: ghcr.io/iamrohit0229/tenantflow-identity-service
+    newTag: develop
+  - name: tenantflow/tenant-service
+    newName: ghcr.io/iamrohit0229/tenantflow-tenant-service
+    newTag: develop
+patches:
+  - target:
+      group: apps
+      version: v1
+      kind: Deployment
+      name: ^(api-gateway|audit-service|billing-service|config-server|eureka-server|identity-service|tenant-service)$
+    patch: |-
+      - op: add
+        path: /spec/template/spec/imagePullSecrets
+        value:
+          - name: ghcr-pull
+      - op: replace
+        path: /spec/template/spec/containers/0/imagePullPolicy
+        value: IfNotPresent
+  - target:
+      group: rbac.authorization.k8s.io
+      version: v1
+      kind: ClusterRoleBinding
+      name: tenantflow-promtail
+    patch: |-
+      - op: replace
+        path: /metadata/name
+        value: tenantflow-promtail-uat

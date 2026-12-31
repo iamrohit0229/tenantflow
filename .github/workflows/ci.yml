@@ -25,6 +25,17 @@ jobs:
       - name: Check out code
         uses: actions/checkout@v4
 
+      - name: Set up kubectl
+        uses: azure/setup-kubectl@v4
+        with:
+          version: v1.32.0
+
+      - name: Validate Kubernetes overlays
+        run: |
+          kubectl kustomize k8s/overlays/minikube > /dev/null
+          kubectl kustomize k8s/overlays/uat > /dev/null
+          kubectl kustomize k8s/overlays/prod > /dev/null
+
       - name: Set up JDK 17
         uses: actions/setup-java@v4
         with:

@@ -1,0 +1,18 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - api-gateway.yml
+  - audit-service.yml
+  - billing-service.yml
+  - config-server.yml
+  - eureka-server.yml
+  - identity-service.yml
+  - kafka.yml
+  - logging.yml
+  - mongodb.yml
+  - postgres.yml
+  - prometheus.yml
+  - redis.yml
+  - tenant-service.yml
+  - zipkin.yml
+  - zookeeper.yml
