@@ -1,0 +1,262 @@
+# Sized so UAT and PROD together fit the Always Free node pool (2 x 12 GB).
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: config-server
+  namespace: tenantflow
+spec:
+  template:
+    spec:
+      containers:
+        - name: config-server
+          env:
+            - name: JAVA_TOOL_OPTIONS
+              value: -XX:MaxRAMPercentage=75
+          resources:
+            requests: {cpu: 100m, memory: 512Mi}
+            limits: {memory: 768Mi}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: eureka-server
+  namespace: tenantflow
+spec:
+  template:
+    spec:
+      containers:
+        - name: eureka-server
+          env:
+            - name: JAVA_TOOL_OPTIONS
+              value: -XX:MaxRAMPercentage=75
+          resources:
+            requests: {cpu: 100m, memory: 512Mi}
+            limits: {memory: 768Mi}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: api-gateway
+  namespace: tenantflow
+spec:
+  template:
+    spec:
+      containers:
+        - name: api-gateway
+          env:
+            - name: JAVA_TOOL_OPTIONS
+              value: -XX:MaxRAMPercentage=75
+          resources:
+            requests: {cpu: 100m, memory: 512Mi}
+            limits: {memory: 768Mi}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: tenant-service
+  namespace: tenantflow
+spec:
+  template:
+    spec:
+      containers:
+        - name: tenant-service
+          env:
+            - name: JAVA_TOOL_OPTIONS
+              value: -XX:MaxRAMPercentage=75
+          resources:
+            requests: {cpu: 100m, memory: 512Mi}
+            limits: {memory: 768Mi}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: identity-service
+  namespace: tenantflow
+spec:
+  template:
+    spec:
+      containers:
+        - name: identity-service
+          env:
+            - name: JAVA_TOOL_OPTIONS
+              value: -XX:MaxRAMPercentage=75
+          resources:
+            requests: {cpu: 100m, memory: 512Mi}
+            limits: {memory: 768Mi}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: billing-service
+  namespace: tenantflow
+spec:
+  template:
+    spec:
+      containers:
+        - name: billing-service
+          env:
+            - name: JAVA_TOOL_OPTIONS
+              value: -XX:MaxRAMPercentage=75
+          resources:
+            requests: {cpu: 100m, memory: 512Mi}
+            limits: {memory: 768Mi}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: audit-service
+  namespace: tenantflow
+spec:
+  template:
+    spec:
+      containers:
+        - name: audit-service
+          env:
+            - name: JAVA_TOOL_OPTIONS
+              value: -XX:MaxRAMPercentage=75
+          resources:
+            requests: {cpu: 100m, memory: 512Mi}
+            limits: {memory: 768Mi}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: kafka
+  namespace: tenantflow
+spec:
+  template:
+    spec:
+      containers:
+        - name: kafka
+          resources:
+            requests: {cpu: 100m, memory: 512Mi}
+            limits: {memory: 1Gi}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: zookeeper
+  namespace: tenantflow
+spec:
+  template:
+    spec:
+      containers:
+        - name: zookeeper
+          env:
+            - name: KAFKA_HEAP_OPTS
+              value: "-Xms128m -Xmx256m"
+          resources:
+            requests: {cpu: 50m, memory: 256Mi}
+            limits: {memory: 512Mi}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: mongodb
+  namespace: tenantflow
+spec:
+  template:
+    spec:
+      containers:
+        - name: mongodb
+          resources:
+            requests: {cpu: 50m, memory: 256Mi}
+            limits: {memory: 1Gi}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: postgres
+  namespace: tenantflow
+spec:
+  template:
+    spec:
+      containers:
+        - name: postgres
+          resources:
+            requests: {cpu: 50m, memory: 128Mi}
+            limits: {memory: 512Mi}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: redis
+  namespace: tenantflow
+spec:
+  template:
+    spec:
+      containers:
+        - name: redis
+          resources:
+            requests: {cpu: 25m, memory: 64Mi}
+            limits: {memory: 256Mi}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: zipkin
+  namespace: tenantflow
+spec:
+  template:
+    spec:
+      containers:
+        - name: zipkin
+          resources:
+            requests: {cpu: 50m, memory: 256Mi}
+            limits: {memory: 512Mi}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: loki
+  namespace: tenantflow
+spec:
+  template:
+    spec:
+      containers:
+        - name: loki
+          resources:
+            requests: {cpu: 50m, memory: 128Mi}
+            limits: {memory: 512Mi}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: prometheus
+  namespace: tenantflow
+spec:
+  template:
+    spec:
+      containers:
+        - name: prometheus
+          resources:
+            requests: {cpu: 50m, memory: 256Mi}
+            limits: {memory: 1Gi}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: grafana
+  namespace: tenantflow
+spec:
+  template:
+    spec:
+      containers:
+        - name: grafana
+          resources:
+            requests: {cpu: 25m, memory: 128Mi}
+            limits: {memory: 256Mi}
+---
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: promtail
+  namespace: tenantflow
+spec:
+  template:
+    spec:
+      containers:
+        - name: promtail
+          resources:
+            requests: {cpu: 25m, memory: 64Mi}
+            limits: {memory: 128Mi}

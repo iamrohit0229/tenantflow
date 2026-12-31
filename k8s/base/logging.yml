@@ -115,29 +115,6 @@ metadata:
   name: promtail
   namespace: tenantflow
 ---
-apiVersion: rbac.authorization.k8s.io/v1
-kind: ClusterRole
-metadata:
-  name: tenantflow-promtail
-rules:
-  # Read-only pod discovery; Promtail reads log files from the node, not through the API.
-  - apiGroups: [""]
-    resources: ["pods", "nodes"]
-    verbs: ["get", "list", "watch"]
----
-apiVersion: rbac.authorization.k8s.io/v1
-kind: ClusterRoleBinding
-metadata:
-  name: tenantflow-promtail
-roleRef:
-  apiGroup: rbac.authorization.k8s.io
-  kind: ClusterRole
-  name: tenantflow-promtail
-subjects:
-  - kind: ServiceAccount
-    name: promtail
-    namespace: tenantflow
----
 apiVersion: v1
 kind: ConfigMap
 metadata:

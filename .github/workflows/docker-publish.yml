@@ -85,7 +85,7 @@ jobs:
   deploy:
     name: Deploy ${{ github.ref_name == 'main' && 'prod' || 'uat' }}
     needs: publish
-    if: vars.DEPLOY_ENABLED == 'true' && (github.ref == 'refs/heads/develop' || github.ref == 'refs/heads/main')
+    if: (github.ref == 'refs/heads/develop' && vars.DEPLOY_UAT_ENABLED == 'true') || (github.ref == 'refs/heads/main' && vars.DEPLOY_PROD_ENABLED == 'true')
     runs-on: ubuntu-latest
     environment:
       name: ${{ github.ref_name == 'main' && 'prod' || 'uat' }}
@@ -124,14 +124,18 @@ jobs:
           echo "KUBECONFIG=$RUNNER_TEMP/kubeconfig" >> "$GITHUB_ENV"
           kubectl config current-context
 
-      - name: Create namespace and GHCR pull secret
+      # Namespaces are created once by k8s/cluster; the deployer can only manage resources inside its own.
+      - name: Refresh GHCR pull secret and Grafana dashboards
         run: |
-          kubectl create namespace "$K8S_NAMESPACE" --dry-run=client -o yaml | kubectl apply -f -
           kubectl create secret docker-registry ghcr-pull \
             --namespace "$K8S_NAMESPACE" \
             --docker-server=ghcr.io \
             --docker-username="$GHCR_USERNAME" \
             --docker-password="$GHCR_PULL_TOKEN" \
+            --dry-run=client -o yaml | kubectl apply -f -
+          kubectl create configmap grafana-dashboards \
+            --namespace "$K8S_NAMESPACE" \
+            --from-file=observability/grafana/dashboards \
             --dry-run=client -o yaml | kubectl apply -f -
 
       - name: Pin images to this commit and apply manifests
