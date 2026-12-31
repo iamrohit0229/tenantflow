@@ -47,7 +47,7 @@ data:
         kubernetes_sd_configs:
           - role: endpoints
             namespaces:
-              names: [tenantflow]
+              names: ["${K8S_NAMESPACE}"]
         relabel_configs:
           - source_labels: [__meta_kubernetes_service_name]
             regex: (api-gateway|tenant-service|identity-service|billing-service|audit-service)
@@ -94,11 +94,17 @@ spec:
         - name: prometheus
           image: prom/prometheus:v2.53.0
           args:
+            - --config.expand-env=true
             - --config.file=/etc/prometheus/prometheus.yml
             - --storage.tsdb.path=/prometheus
             - --storage.tsdb.retention.time=7d
           ports:
             - containerPort: 9090
+          env:
+            - name: K8S_NAMESPACE
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.namespace
           volumeMounts:
             - name: prometheus-config
               mountPath: /etc/prometheus
