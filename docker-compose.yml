@@ -101,7 +101,9 @@ services:
       - tenantflow-net
 
   eureka-server:
-    build: ./eureka-server
+    build:
+      context: .
+      dockerfile: eureka-server/Dockerfile
     image: tenantflow/eureka-server:latest
     container_name: eureka-server
     ports:
@@ -116,7 +118,9 @@ services:
       - tenantflow-net
 
   config-server:
-    build: ./config-server
+    build:
+      context: .
+      dockerfile: config-server/Dockerfile
     image: tenantflow/config-server:latest
     container_name: config-server
     ports:
@@ -140,7 +144,9 @@ services:
       - tenantflow-net
 
   api-gateway:
-    build: ./api-gateway
+    build:
+      context: .
+      dockerfile: api-gateway/Dockerfile
     image: tenantflow/api-gateway:latest
     container_name: api-gateway
     healthcheck:
@@ -165,7 +171,9 @@ services:
       - tenantflow-net
 
   tenant-service:
-    build: ./tenant-service
+    build:
+      context: .
+      dockerfile: tenant-service/Dockerfile
     image: tenantflow/tenant-service:latest
     container_name: tenant-service
     healthcheck:
@@ -195,7 +203,9 @@ services:
       - tenantflow-net
 
   identity-service:
-    build: ./identity-service
+    build:
+      context: .
+      dockerfile: identity-service/Dockerfile
     image: tenantflow/identity-service:latest
     container_name: identity-service
     healthcheck:
@@ -225,7 +235,9 @@ services:
       - tenantflow-net
 
   billing-service:
-    build: ./billing-service
+    build:
+      context: .
+      dockerfile: billing-service/Dockerfile
     image: tenantflow/billing-service:latest
     container_name: billing-service
     healthcheck:
@@ -258,7 +270,9 @@ services:
       - tenantflow-net
 
   audit-service:
-    build: ./audit-service
+    build:
+      context: .
+      dockerfile: audit-service/Dockerfile
     image: tenantflow/audit-service:latest
     container_name: audit-service
     healthcheck:
