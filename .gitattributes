@@ -1,0 +1,4 @@
+# Shell scripts must keep LF on checkout, or the Linux CI runner fails to execute them.
+mvnw text eol=lf
+*.sh text eol=lf
+*.cmd text eol=crlf
